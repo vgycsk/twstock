@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="zh-TW" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>twstock 台灣股市</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    body { background: #0d1117; color: #e6edf3; }
+    .navbar-brand { font-weight: 700; letter-spacing: 1px; }
+    .card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; }
+    .price-large { font-size: 2.8rem; font-weight: 700; }
+    .change-badge { font-size: 1.1rem; padding: 4px 12px; border-radius: 6px; }
+    .stat-label { font-size: 0.75rem; color: #8b949e; text-transform: uppercase; letter-spacing: 0.8px; }
+    .stat-value { font-size: 1.15rem; font-weight: 600; }
+    .up { color: #3fb950; }
+    .down { color: #f85149; }
+    .neutral { color: #8b949e; }
+    .ob-table th { font-size: 0.75rem; color: #8b949e; border: none; padding: 4px 8px; }
+    .ob-table td { font-size: 0.9rem; border: none; padding: 4px 8px; }
+    .bid-row td { color: #3fb950; }
+    .ask-row td { color: #f85149; }
+    .signal-box { border-radius: 10px; padding: 16px 20px; }
+    .signal-buy  { background: rgba(63,185,80,0.15);  border: 1px solid #3fb950; }
+    .signal-sell { background: rgba(248,81,73,0.15);  border: 1px solid #f85149; }
+    .signal-none { background: rgba(139,148,158,0.1); border: 1px solid #30363d; }
+    #search-input { background: #21262d; border: 1px solid #30363d; color: #e6edf3; }
+    #search-input:focus { background: #21262d; border-color: #58a6ff; color: #e6edf3; box-shadow: 0 0 0 3px rgba(88,166,255,.2); }
+    #search-btn { background: #238636; border: none; }
+    #search-btn:hover { background: #2ea043; }
+    .spinner-border { width: 1.2rem; height: 1.2rem; border-width: 2px; }
+    .timestamp-text { font-size: 0.78rem; color: #8b949e; }
+    canvas { max-height: 260px; }
+  </style>
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar navbar-dark px-4 py-3" style="background:#161b22; border-bottom:1px solid #30363d;">
+  <span class="navbar-brand fs-5">&#x1F4C8; twstock 台灣股市即時行情</span>
+  <span id="rt-indicator" class="timestamp-text"></span>
+</nav>
+
+<div class="container-lg py-4">
+
+  <!-- Search -->
+  <div class="row justify-content-center mb-4">
+    <div class="col-md-6">
+      <div class="input-group">
+        <input id="search-input" type="text" class="form-control form-control-lg"
+               placeholder="輸入股票代號，例如 2330" maxlength="10" />
+        <button id="search-btn" class="btn btn-success px-4" onclick="searchStock()">查詢</button>
+      </div>
+      <div id="error-msg" class="text-danger mt-2 small"></div>
+    </div>
+  </div>
+
+  <!-- Main content (hidden until a stock is loaded) -->
+  <div id="main-content" class="d-none">
+
+    <!-- Stock header -->
+    <div class="row align-items-center mb-3">
+      <div class="col-auto">
+        <h2 id="stock-name" class="mb-0 fw-bold"></h2>
+        <span id="stock-code" class="text-muted small"></span>
+      </div>
+      <div class="col-auto ms-3">
+        <div id="price-display" class="price-large up">--</div>
+      </div>
+      <div class="col-auto">
+        <span id="change-badge" class="change-badge neutral">--</span>
+      </div>
+      <div class="col-auto ms-auto">
+        <span id="rt-time" class="timestamp-text"></span>
+        <div id="rt-loading" class="d-inline-block ms-2 d-none">
+          <div class="spinner-border text-secondary"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stat cards -->
+    <div class="row g-3 mb-4">
+      <div class="col-6 col-sm-4 col-lg-2">
+        <div class="card p-3 text-center">
+          <div class="stat-label">開盤</div>
+          <div id="stat-open" class="stat-value mt-1">--</div>
+        </div>
+      </div>
+      <div class="col-6 col-sm-4 col-lg-2">
+        <div class="card p-3 text-center">
+          <div class="stat-label">最高</div>
+          <div id="stat-high" class="stat-value up mt-1">--</div>
+        </div>
+      </div>
+      <div class="col-6 col-sm-4 col-lg-2">
+        <div class="card p-3 text-center">
+          <div class="stat-label">最低</div>
+          <div id="stat-low" class="stat-value down mt-1">--</div>
+        </div>
+      </div>
+      <div class="col-6 col-sm-4 col-lg-2">
+        <div class="card p-3 text-center">
+          <div class="stat-label">成交量</div>
+          <div id="stat-vol" class="stat-value mt-1">--</div>
+        </div>
+      </div>
+      <div class="col-6 col-sm-4 col-lg-2">
+        <div class="card p-3 text-center">
+          <div class="stat-label">累計量</div>
+          <div id="stat-accvol" class="stat-value mt-1">--</div>
+        </div>
+      </div>
+      <div class="col-6 col-sm-4 col-lg-2">
+        <div class="card p-3 text-center">
+          <div class="stat-label">訊號</div>
+          <div id="stat-signal" class="stat-value mt-1 neutral">--</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chart + Order book -->
+    <div class="row g-3 mb-4">
+      <div class="col-lg-8">
+        <div class="card p-3">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="fw-semibold">近期走勢</span>
+            <span class="small text-muted">收盤價 / MA5 / MA10</span>
+          </div>
+          <canvas id="price-chart"></canvas>
+        </div>
+      </div>
+      <div class="col-lg-4">
+        <div class="card p-3 h-100">
+          <div class="fw-semibold mb-2">委買 / 委賣</div>
+          <table class="table ob-table mb-0">
+            <thead>
+              <tr>
+                <th>委賣量</th>
+                <th>賣價</th>
+                <th>買價</th>
+                <th>委買量</th>
+              </tr>
+            </thead>
+            <tbody id="ob-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Volume chart -->
+    <div class="card p-3 mb-4">
+      <div class="fw-semibold mb-2">成交量</div>
+      <canvas id="vol-chart"></canvas>
+    </div>
+
+    <!-- Signal box -->
+    <div id="signal-box" class="signal-box signal-none">
+      <div class="fw-bold fs-5 mb-1" id="signal-title">無訊號</div>
+      <div id="signal-reason" class="text-muted small"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  let currentSid = null;
+  let rtTimer = null;
+  let priceChart = null;
+  let volChart = null;
+
+  const el = id => document.getElementById(id);
+
+  // Allow Enter key to search
+  el('search-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') searchStock();
+  });
+
+  async function searchStock() {
+    const sid = el('search-input').value.trim();
+    if (!sid) return;
+    el('error-msg').textContent = '';
+
+    if (rtTimer) clearInterval(rtTimer);
+    currentSid = sid;
+
+    await loadHistorical(sid);
+    await loadRealtime(sid);
+
+    el('main-content').classList.remove('d-none');
+    rtTimer = setInterval(() => loadRealtime(sid), 6000);
+  }
+
+  async function loadHistorical(sid) {
+    try {
+      const res = await fetch(`/api/stock/${sid}`);
+      const data = await res.json();
+      if (!data.success) {
+        el('error-msg').textContent = data.error || '查詢失敗';
+        return;
+      }
+      renderCharts(data);
+      renderSignal(data.signal);
+    } catch (e) {
+      el('error-msg').textContent = '連線失敗：' + e.message;
+    }
+  }
+
+  async function loadRealtime(sid) {
+    el('rt-loading').classList.remove('d-none');
+    try {
+      const res = await fetch(`/api/realtime/${sid}`);
+      const data = await res.json();
+      if (data.success) {
+        renderRealtime(data);
+        el('rt-indicator').textContent = '即時 ●';
+      } else {
+        el('rt-indicator').textContent = data.rtmessage || '離線';
+      }
+    } catch (e) {
+      el('rt-indicator').textContent = '連線失敗';
+    } finally {
+      el('rt-loading').classList.add('d-none');
+    }
+  }
+
+  function renderRealtime(data) {
+    const info = data.info;
+    const rt = data.realtime;
+
+    el('stock-name').textContent = info.name || '';
+    el('stock-code').textContent = `${info.code} · ${info.channel || ''}`;
+    el('rt-time').textContent = info.time || '';
+
+    const price = rt.latest_trade_price;
+    const open  = parseFloat(rt.open);
+
+    el('price-display').textContent = price || '--';
+    el('stat-open').textContent = rt.open || '--';
+    el('stat-high').textContent = rt.high || '--';
+    el('stat-low').textContent  = rt.low  || '--';
+    el('stat-vol').textContent  = fmtNum(rt.trade_volume);
+    el('stat-accvol').textContent = fmtNum(rt.accumulate_trade_volume);
+
+    if (price && open) {
+      const diff = parseFloat(price) - open;
+      const pct  = ((diff / open) * 100).toFixed(2);
+      const sign = diff >= 0 ? '+' : '';
+      el('change-badge').textContent = `${sign}${diff.toFixed(2)} (${sign}${pct}%)`;
+      const cls = diff > 0 ? 'up' : diff < 0 ? 'down' : 'neutral';
+      el('price-display').className = `price-large ${cls}`;
+      el('change-badge').className  = `change-badge ${cls}`;
+    }
+
+    // Order book
+    const bids = rt.best_bid_price  || [];
+    const bidV = rt.best_bid_volume || [];
+    const asks = rt.best_ask_price  || [];
+    const askV = rt.best_ask_volume || [];
+    const rows = Math.max(bids.length, asks.length);
+    let html = '';
+    for (let i = 0; i < rows; i++) {
+      html += `<tr>
+        <td class="text-danger">${askV[i] || ''}</td>
+        <td class="text-danger">${asks[i] || ''}</td>
+        <td class="text-success">${bids[i] || ''}</td>
+        <td class="text-success">${bidV[i] || ''}</td>
+      </tr>`;
+    }
+    el('ob-body').innerHTML = html || '<tr><td colspan="4" class="text-muted text-center">無資料</td></tr>';
+  }
+
+  function renderCharts(data) {
+    const labels = data.history.map(d => d.date);
+    const closes = data.history.map(d => d.close);
+    const volumes = data.history.map(d => d.volume);
+    const colors = data.history.map(d => d.change >= 0 ? 'rgba(63,185,80,0.7)' : 'rgba(248,81,73,0.7)');
+
+    // Price chart
+    if (priceChart) priceChart.destroy();
+    priceChart = new Chart(el('price-chart'), {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: '收盤價',
+            data: closes,
+            borderColor: '#58a6ff',
+            backgroundColor: 'rgba(88,166,255,0.08)',
+            borderWidth: 2,
+            pointRadius: 2,
+            fill: true,
+            tension: 0.3,
+          },
+          {
+            label: 'MA5',
+            data: data.ma5,
+            borderColor: '#ffa657',
+            borderWidth: 1.5,
+            borderDash: [4, 3],
+            pointRadius: 0,
+            fill: false,
+            tension: 0.3,
+          },
+          {
+            label: 'MA10',
+            data: data.ma10,
+            borderColor: '#d2a8ff',
+            borderWidth: 1.5,
+            borderDash: [4, 3],
+            pointRadius: 0,
+            fill: false,
+            tension: 0.3,
+          },
+        ],
+      },
+      options: chartOptions('price'),
+    });
+
+    // Volume chart
+    if (volChart) volChart.destroy();
+    volChart = new Chart(el('vol-chart'), {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{
+          label: '成交量',
+          data: volumes,
+          backgroundColor: colors,
+          borderWidth: 0,
+        }],
+      },
+      options: chartOptions('vol'),
+    });
+  }
+
+  function chartOptions(type) {
+    return {
+      responsive: true,
+      maintainAspectRatio: true,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: {
+          labels: { color: '#8b949e', boxWidth: 14, font: { size: 12 } },
+        },
+        tooltip: {
+          backgroundColor: '#21262d',
+          borderColor: '#30363d',
+          borderWidth: 1,
+          titleColor: '#e6edf3',
+          bodyColor: '#8b949e',
+        },
+      },
+      scales: {
+        x: {
+          ticks: { color: '#8b949e', maxTicksLimit: 10, font: { size: 11 } },
+          grid: { color: '#21262d' },
+        },
+        y: {
+          position: type === 'price' ? 'right' : 'left',
+          ticks: { color: '#8b949e', font: { size: 11 } },
+          grid: { color: '#21262d' },
+        },
+      },
+    };
+  }
+
+  function renderSignal(signal) {
+    const box   = el('signal-box');
+    const title = el('signal-title');
+    const reason = el('signal-reason');
+    const badge = el('stat-signal');
+
+    if (!signal || signal.direction === null) {
+      box.className = 'signal-box signal-none';
+      title.textContent = '無訊號';
+      reason.textContent = '目前無買賣建議';
+      badge.textContent = '--';
+      badge.className = 'stat-value mt-1 neutral';
+    } else if (signal.buy) {
+      box.className = 'signal-box signal-buy';
+      title.textContent = '建議買進';
+      reason.textContent = signal.reason || '';
+      badge.textContent = '買進';
+      badge.className = 'stat-value mt-1 up';
+    } else {
+      box.className = 'signal-box signal-sell';
+      title.textContent = '建議賣出';
+      reason.textContent = signal.reason || '';
+      badge.textContent = '賣出';
+      badge.className = 'stat-value mt-1 down';
+    }
+  }
+
+  function fmtNum(v) {
+    if (!v) return '--';
+    const n = parseFloat(v);
+    if (isNaN(n)) return v;
+    return n.toLocaleString();
+  }
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
