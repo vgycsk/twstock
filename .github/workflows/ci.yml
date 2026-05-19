@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --group dev --extra web
+
+      - name: Unit and VCR tests
+        run: |
+          uv run python -m unittest \
+            test.test_analytics \
+            test.test_bar_series \
+            test.test_cli \
+            test.test_history_service \
+            test.test_indicators \
+            test.test_mock \
+            test.test_proxy \
+            test.test_sources_realtime \
+            test.test_stock \
+            test.test_web_app

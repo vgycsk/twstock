@@ -1,67 +1,32 @@
 # -*- coding: utf-8 -*-
 
+from twstock.adapters.stock import bars_from_datatuples
+from twstock.analytics_base import Analytics
+from twstock.domain.series import BarSeries
 
-class Analytics(object):
-    def continuous(self, data):
-        diff = [1 if data[-i] > data[-i - 1] else -1 for i in range(1, len(data))]
-        cont = 0
-        for v in diff:
-            if v == diff[0]:
-                cont += 1
-            else:
-                break
-        return cont * diff[0]
 
-    def moving_average(self, data, days):
-        result = []
-        data = data[:]
-        for _ in range(len(data) - days + 1):
-            result.append(round(sum(data[-days:]) / days, 2))
-            data.pop()
-        return result[::-1]
-
-    def ma_bias_ratio(self, day1, day2):
-        """Calculate moving average bias ratio"""
-        data1 = self.moving_average(self.price, day1)
-        data2 = self.moving_average(self.price, day2)
-        result = [
-            data1[-i] - data2[-i] for i in range(1, min(len(data1), len(data2)) + 1)
-        ]
-
-        return result[::-1]
-
-    def ma_bias_ratio_pivot(self, data, sample_size=5, position=False):
-        """Calculate pivot point"""
-        sample = data[-sample_size:]
-
-        if position is True:
-            check_value = max(sample)
-            pre_check_value = max(sample) > 0
-        elif position is False:
-            check_value = min(sample)
-            pre_check_value = max(sample) < 0
-
-        return (
-            (
-                sample_size - sample.index(check_value) < 4
-                and sample.index(check_value) != sample_size - 1
-                and pre_check_value
-            ),
-            sample_size - sample.index(check_value) - 1,
-            check_value,
-        )
+def _as_series(target):
+    if isinstance(target, BarSeries):
+        return target
+    if hasattr(target, "series"):
+        return target.series
+    if hasattr(target, "data"):
+        return BarSeries(bars_from_datatuples(target.data))
+    raise TypeError(
+        "expected BarSeries, Stock, or object with .data bars, got %r" % type(target)
+    )
 
 
 class BestFourPoint(object):
     BEST_BUY_WHY = ["量大收紅", "量縮價不跌", "三日均價由下往上", "三日均價大於六日均價"]
     BEST_SELL_WHY = ["量大收黑", "量縮價跌", "三日均價由上往下", "三日均價小於六日均價"]
 
-    def __init__(self, stock):
-        self.stock = stock
+    def __init__(self, series):
+        self.series = _as_series(series)
 
     def bias_ratio(self, position=False):
-        return self.stock.ma_bias_ratio_pivot(
-            self.stock.ma_bias_ratio(3, 6), position=position
+        return self.series.ma_bias_ratio_pivot(
+            self.series.ma_bias_ratio(3, 6), position=position
         )
 
     def plus_bias_ratio(self):
@@ -72,48 +37,50 @@ class BestFourPoint(object):
 
     def best_buy_1(self):
         return (
-            self.stock.capacity[-1] > self.stock.capacity[-2]
-            and self.stock.price[-1] > self.stock.open[-1]
+            self.series.capacity[-1] > self.series.capacity[-2]
+            and self.series.price[-1] > self.series.open[-1]
         )
 
     def best_buy_2(self):
         return (
-            self.stock.capacity[-1] < self.stock.capacity[-2]
-            and self.stock.price[-1] > self.stock.open[-2]
+            self.series.capacity[-1] < self.series.capacity[-2]
+            and self.series.price[-1] > self.series.price[-2]
         )
 
     def best_buy_3(self):
         return (
-            self.stock.continuous(self.stock.moving_average(self.stock.price, 3)) == 1
+            self.series.continuous(self.series.moving_average(self.series.price, 3))
+            == 1
         )
 
     def best_buy_4(self):
         return (
-            self.stock.moving_average(self.stock.price, 3)[-1]
-            > self.stock.moving_average(self.stock.price, 6)[-1]
+            self.series.moving_average(self.series.price, 3)[-1]
+            > self.series.moving_average(self.series.price, 6)[-1]
         )
 
     def best_sell_1(self):
         return (
-            self.stock.capacity[-1] > self.stock.capacity[-2]
-            and self.stock.price[-1] < self.stock.open[-1]
+            self.series.capacity[-1] > self.series.capacity[-2]
+            and self.series.price[-1] < self.series.open[-1]
         )
 
     def best_sell_2(self):
         return (
-            self.stock.capacity[-1] < self.stock.capacity[-2]
-            and self.stock.price[-1] < self.stock.open[-2]
+            self.series.capacity[-1] < self.series.capacity[-2]
+            and self.series.price[-1] < self.series.price[-2]
         )
 
     def best_sell_3(self):
         return (
-            self.stock.continuous(self.stock.moving_average(self.stock.price, 3)) == -1
+            self.series.continuous(self.series.moving_average(self.series.price, 3))
+            == -1
         )
 
     def best_sell_4(self):
         return (
-            self.stock.moving_average(self.stock.price, 3)[-1]
-            < self.stock.moving_average(self.stock.price, 6)[-1]
+            self.series.moving_average(self.series.price, 3)[-1]
+            < self.series.moving_average(self.series.price, 6)[-1]
         )
 
     def best_four_point_to_buy(self):
@@ -157,3 +124,6 @@ class BestFourPoint(object):
             return (False, sell)
 
         return None
+
+
+__all__ = ["Analytics", "BestFourPoint"]

@@ -25,34 +25,93 @@ twstock 台灣股市股票價格擷取
 
 ## Requirements
 
-* Python 3
+* Python 3.10+
 * lxml
 * requests
 
 ## Install
 
-By PyPi
+### PyPI
 
-```
-$ python -m pip install --user twstock
-```
-
-By Source
-
-```
-$ git clone https://github.com/mlouielu/twstock
-$ cd twstock
-$ python -m pip install -e .
+```bash
+python -m pip install twstock
 ```
 
-By Source & install
+Optional Web dashboard:
 
+```bash
+python -m pip install "twstock[web]"
 ```
-$ git clone https://github.com/mlouielu/twstock
-$ cd twstock
-$ python -m pip install --user flit
-$ flit install
+
+### From source (pip)
+
+```bash
+git clone https://github.com/mlouielu/twstock
+cd twstock
+python -m pip install -e .
+# Web + dev tools
+python -m pip install -e ".[web]"
 ```
+
+### From source (uv, recommended for development)
+
+```bash
+git clone https://github.com/mlouielu/twstock
+cd twstock
+uv sync                    # library only
+uv sync --extra web        # include Flask web UI
+uv sync --group dev --extra web   # tests (vcrpy, freezegun, …)
+```
+
+All commands below assume project root. With uv, prefix with `uv run` (e.g. `uv run twstock -b 2330`).
+
+## Entry points
+
+| Command | Description |
+|---------|-------------|
+| `twstock` | CLI: best-four-point (`-b`), stock prices (`-s`), realtime (`-r`), update codes (`-U`) |
+| `twstock-web` | Start Web UI (Flask, default port 5000) |
+| `twstock-build-db` | Build or incrementally update local SQLite (`twstock.db`) |
+
+Examples:
+
+```bash
+twstock -b 2330 6223
+twstock -U
+twstock-web
+twstock-build-db --from-year 2024 --delay 2
+# same as: python build_database.py --from-year 2024
+```
+
+## Web UI
+
+Requires `twstock[web]` or `uv sync --extra web`.
+
+```bash
+twstock-web
+# or: uv run python web/app.py
+```
+
+Open http://127.0.0.1:5000 — search stocks, charts, indicators. History is read from local DB when available; use `?live=1` on `/api/stock/<code>` to force live TWSE/TPEX fetch.
+
+Populate the database first:
+
+```bash
+twstock-build-db --from-year 2020
+# subset: twstock-build-db --codes 2330 2317 0050
+```
+
+## Tests
+
+```bash
+uv sync --group dev --extra web
+uv run python -m unittest \
+  test.test_analytics test.test_bar_series test.test_cli \
+  test.test_history_service test.test_indicators test.test_mock \
+  test.test_proxy test.test_sources_realtime test.test_stock test.test_web_app
+```
+
+`test.test_realtime` hits the live TWSE API and is not run in CI.
 
 ## CLI Tools
 
@@ -97,16 +156,17 @@ Done!
 
 ## Quick Start
 
-分析計算
+分析計算（技術指標請用 `stock.series`，資料擷取仍用 `Stock`）
 
 ```python
 from twstock import Stock
 
 stock = Stock('2330')                             # 擷取台積電股價
-ma_p = stock.moving_average(stock.price, 5)       # 計算五日均價
-ma_c = stock.moving_average(stock.capacity, 5)    # 計算五日均量
-ma_p_cont = stock.continuous(ma_p)                # 計算五日均價持續天數
-ma_br = stock.ma_bias_ratio(5, 10)                # 計算五日、十日乖離值
+s = stock.series
+ma_p = s.moving_average(s.price, 5)               # 計算五日均價
+ma_c = s.moving_average(s.capacity, 5)            # 計算五日均量
+ma_p_cont = s.continuous(ma_p)                    # 計算五日均價持續天數
+ma_br = s.ma_bias_ratio(5, 10)                    # 計算五日、十日乖離值
 ```
 
 擷取自 2024 年 3 月至今之資料
@@ -165,15 +225,14 @@ StockCodeInfo(type='股票', code='2330', name='台積電', ISIN='TW0002330008',
 ## 四大買賣點分析
 
 ```python
-from twstock import Stock
-from twstock import BestFourPoint
+from twstock import Stock, BestFourPoint
 
 stock = Stock('2330')
-bfp = BestFourPoint(stock)
+bfp = BestFourPoint(stock)          # 亦可傳入 stock.series
 
-bfp.best_four_point_to_buy()    # 判斷是否為四大買點
-bfp.best_four_point_to_sell()   # 判斷是否為四大賣點
-bfp.best_four_point()           # 綜合判斷
+bfp.best_four_point_to_buy()        # 判斷是否為四大買點
+bfp.best_four_point_to_sell()       # 判斷是否為四大賣點
+bfp.best_four_point()               # 綜合判斷
 ```
 
 ## 即時股票資訊查詢

@@ -24,8 +24,14 @@ dependencies = [
 ]
 dynamic = ["version"]
 
+[project.optional-dependencies]
+web = ["flask>=3.0"]
+
 [tool.hatch.version]
 source = "uv-dynamic-versioning"
+
+[tool.hatch.build.targets.wheel]
+packages = ["twstock", "web"]
 
 [project.urls]
 homepage = "https://github.com/mlouielu/twstock"
@@ -33,12 +39,15 @@ repository = "https://github.com/mlouielu/twstock"
 
 [project.scripts]
 twstock = "twstock.cli:run"
+twstock-web = "web.app:main"
+twstock-build-db = "twstock.scripts.build_database:main"
 
 [dependency-groups]
 dev = [
     "coverage",
     "coveralls",
     "codecov",
+    "freezegun",
     "vcrpy",
     "wheel",
 ]

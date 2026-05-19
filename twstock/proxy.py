@@ -3,6 +3,7 @@ import ssl
 from itertools import cycle
 
 import requests
+from urllib3.util import Retry
 
 
 class _LegacyCertAdapter(requests.adapters.HTTPAdapter):
@@ -15,6 +16,16 @@ class _LegacyCertAdapter(requests.adapters.HTTPAdapter):
             ctx.verify_flags &= ~ssl.VERIFY_X509_STRICT
         kwargs["ssl_context"] = ctx
         return super().init_poolmanager(*args, **kwargs)
+
+
+class _TimeoutSession(requests.Session):
+    def __init__(self, timeout: float):
+        super().__init__()
+        self._timeout = timeout
+
+    def request(self, *args, **kwargs):
+        kwargs.setdefault("timeout", self._timeout)
+        return super().request(*args, **kwargs)
 
 
 class ProxyProvider(abc.ABC):
@@ -76,7 +87,16 @@ def get_proxies():
 
 
 def get_session() -> requests.Session:
-    session = requests.Session()
-    session.mount("https://", _LegacyCertAdapter())
-    session.mount("http://", _LegacyCertAdapter())
+    retry = Retry(
+        total=3,
+        connect=3,
+        read=3,
+        backoff_factor=0.5,
+        status_forcelist=[429, 500, 502, 503, 504],
+        allowed_methods=["GET"],
+        raise_on_status=False,
+    )
+    session = _TimeoutSession(timeout=10.0)
+    session.mount("https://", _LegacyCertAdapter(max_retries=retry))
+    session.mount("http://", _LegacyCertAdapter(max_retries=retry))
     return session

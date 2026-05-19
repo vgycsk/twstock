@@ -10,10 +10,9 @@ import os
 import csv
 from collections import namedtuple
 
-import requests
 from lxml import etree
 
-from twstock.proxy import get_proxies
+from twstock.proxy import get_proxies, get_session
 
 TWSE_EQUITIES_URL = "https://isin.twse.com.tw/isin/C_public.jsp?strMode=2"
 TPEX_EQUITIES_URL = "https://isin.twse.com.tw/isin/C_public.jsp?strMode=4"
@@ -28,7 +27,7 @@ def make_row_tuple(typ, row):
 
 
 def fetch_data(url):
-    r = requests.get(url, proxies=get_proxies())
+    r = get_session().get(url, proxies=get_proxies())
     root = etree.HTML(r.text)
     trs = root.xpath("//tr")[1:]
 

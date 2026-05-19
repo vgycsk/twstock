@@ -1,8 +1,12 @@
 import unittest
+
 import vcr
-from twstock import stock
+from freezegun import freeze_time
+
+from test.support import VCR_FROZEN_DATE
 from twstock import analytics
 from twstock import legacy
+from twstock import stock
 
 MY_VCR = vcr.VCR(cassette_library_dir="test/cassettes", record_mode="none")
 
@@ -87,11 +91,12 @@ class AnalyticsTest(unittest.TestCase):
 
 class BestFourPointTest(unittest.TestCase):
     @classmethod
+    @freeze_time(VCR_FROZEN_DATE)
     @MY_VCR.use_cassette("twse_2330_recent.yaml")
-    def setUpClass(self):
-        self.stock = stock.Stock("2330")
-        self.legacy = legacy.LegacyBestFourPoint(self.stock)
-        self.ng = analytics.BestFourPoint(self.stock)
+    def setUpClass(cls):
+        cls.stock = stock.Stock("2330")
+        cls.legacy = legacy.LegacyBestFourPoint(cls.stock.series)
+        cls.ng = analytics.BestFourPoint(cls.stock.series)
 
     def test_bias_ratio(self):
         self.assertEqual(self.ng.bias_ratio(), self.legacy.bias_ratio())

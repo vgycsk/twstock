@@ -4,6 +4,7 @@ import importlib.metadata
 
 from twstock import stock
 from twstock import analytics
+from twstock.analytics_base import Analytics
 from twstock import cli
 from twstock import mock
 from twstock import realtime

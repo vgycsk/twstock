@@ -1,7 +1,12 @@
 import datetime
 import unittest
+
 import vcr
+from freezegun import freeze_time
+
+from test.support import VCR_FROZEN_DATE
 from twstock import stock
+from twstock.sources import TPEXFetcher, TWSEFetcher
 
 MY_VCR = vcr.VCR(cassette_library_dir="test/cassettes", record_mode="none")
 
@@ -62,11 +67,11 @@ class FetcherTest(object):
 
 
 class TWSEFetcerTest(unittest.TestCase, FetcherTest):
-    fetcher = stock.TWSEFetcher()
+    fetcher = TWSEFetcher()
 
 
 class TPEXFetcherTest(unittest.TestCase, FetcherTest):
-    fetcher = stock.TPEXFetcher()
+    fetcher = TPEXFetcher()
 
     def test_make_datatuple(self):
         data = [
@@ -197,10 +202,12 @@ class StockTest(object):
 
 class TWSEStockTest(unittest.TestCase, StockTest):
     @classmethod
+    @freeze_time(VCR_FROZEN_DATE)
     @MY_VCR.use_cassette("twse_2330_recent.yaml")
     def setUpClass(cls):
         cls.stk = stock.Stock("2330")
 
+    @freeze_time(VCR_FROZEN_DATE)
     @MY_VCR.use_cassette("twse_2330_recent.yaml")
     def test_fetch_31(self):
         super().test_fetch_31()
@@ -272,10 +279,12 @@ class TWSEStockTest(unittest.TestCase, StockTest):
 
 class TPEXStockTest(unittest.TestCase, StockTest):
     @classmethod
+    @freeze_time(VCR_FROZEN_DATE)
     @MY_VCR.use_cassette("tpex_6223_recent.yaml")
     def setUpClass(cls):
         cls.stk = stock.Stock("6223")
 
+    @freeze_time(VCR_FROZEN_DATE)
     @MY_VCR.use_cassette("tpex_6223_recent.yaml")
     def test_fetch_31(self):
         super().test_fetch_31()
